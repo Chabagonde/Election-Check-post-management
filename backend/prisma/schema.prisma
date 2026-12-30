@@ -1,0 +1,484 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// 1. Role & 2. User & 18. RevokedToken
+// ============================================================
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique // CHECK_POST_OFFICER | DISTRICT_OFFICER | SENIOR_ADMIN
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id            String    @id @default(cuid())
+  username      String    @unique
+  passwordHash  String
+  fullName      String
+  badgeNumber   String?   @unique
+  email         String?   @unique
+  phone         String?
+  roleId        String
+  role          Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  districtId    String?
+  district      District? @relation(fields: [districtId], references: [id], onDelete: SetNull)
+  isActive      Boolean   @default(true)
+  tokenVersion  Int       @default(0)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  assignments           OfficerAssignment[]    @relation("OfficerAssignments")
+  assignmentsCreated    OfficerAssignment[]    @relation("AssignedByOfficer")
+  inspections           Inspection[]           @relation("InspectionOfficer")
+  documentsSubmitted    DocumentVerification[] @relation("DocumentSubmittedBy")
+  documentsVerified     DocumentVerification[] @relation("DocumentVerifiedBy")
+  cashInspections       CashInspection[]
+  goodsInspections      GoodsInspection[]
+  evidenceUploaded      Evidence[]             @relation("EvidenceUploadedBy")
+  evidenceDeleted       Evidence[]             @relation("EvidenceDeletedBy")
+  violationsReported    Violation[]            @relation("ViolationReportedBy")
+  incidentsReported     Incident[]             @relation("IncidentReportedBy")
+  incidentsAssigned     Incident[]             @relation("IncidentAssignedTo")
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+  revokedTokens         RevokedToken[]
+
+  @@index([roleId])
+  @@index([districtId])
+  @@index([isActive])
+}
+
+model RevokedToken {
+  id        String   @id @default(cuid())
+  jti       String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ============================================================
+// 3. District, 4. CheckPost & 5. OfficerAssignment
+// ============================================================
+
+model District {
+  id         String      @id @default(cuid())
+  code       String      @unique
+  name       String      @unique
+  stateName  String      @default("Demo State")
+  isActive   Boolean     @default(true)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  users      User[]
+  checkPosts CheckPost[]
+
+  @@index([isActive])
+}
+
+model CheckPost {
+  id                  String   @id @default(cuid())
+  checkPostCode       String   @unique
+  name                String
+  districtId          String
+  district            District @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  locationDescription String
+  latitude            Float
+  longitude           Float
+  operationalStatus   String   @default("ACTIVE") // ACTIVE | INACTIVE | TEMPORARILY_CLOSED
+  isSimulated         Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  assignments OfficerAssignment[]
+  inspections Inspection[]
+  evidence    Evidence[]
+  violations  Violation[]
+  incidents   Incident[]
+
+  @@index([districtId])
+  @@index([operationalStatus])
+  @@index([districtId, operationalStatus])
+}
+
+model OfficerAssignment {
+  id           String    @id @default(cuid())
+  checkPostId  String
+  checkPost    CheckPost @relation(fields: [checkPostId], references: [id], onDelete: Restrict)
+  officerId    String
+  officer      User      @relation("OfficerAssignments", fields: [officerId], references: [id], onDelete: Restrict)
+  assignedById String?
+  assignedBy   User?     @relation("AssignedByOfficer", fields: [assignedById], references: [id], onDelete: SetNull)
+  shiftLabel   String    @default("GENERAL") // MORNING | EVENING | NIGHT | GENERAL
+  assignedAt   DateTime  @default(now())
+  removedAt    DateTime?
+  isActive     Boolean   @default(true)
+  remarks      String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([checkPostId, isActive])
+  @@index([officerId, isActive])
+}
+
+// ============================================================
+// 6. Vehicle, 7. Driver & 8. Passenger
+// ============================================================
+
+model Vehicle {
+  id                 String   @id @default(cuid())
+  registrationNumber String   @unique
+  vehicleCategory    String   // PASSENGER | COMMERCIAL | GOODS | GOVERNMENT | EMERGENCY | OTHER
+  vehicleType        String   // CAR | SUV | TWO_WHEELER | THREE_WHEELER | BUS | TRUCK | VAN | OTHER
+  makeModel          String?
+  color              String?
+  ownerName          String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  inspections      Inspection[]
+  goodsInspections GoodsInspection[]
+
+  @@index([vehicleCategory])
+  @@index([vehicleType])
+}
+
+model Driver {
+  id                String   @id @default(cuid())
+  fullName          String
+  contactNumber     String?
+  drivingLicenceRef String?
+  remarks           String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  inspections Inspection[]
+
+  @@index([drivingLicenceRef])
+}
+
+model Passenger {
+  id               String     @id @default(cuid())
+  inspectionId     String
+  inspection       Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  fullName         String
+  contactReference String?
+  roleLabel        String     @default("CO_PASSENGER") // CO_PASSENGER | HELPER | CONDUCTOR | OTHER
+  remarks          String?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  @@index([inspectionId])
+}
+
+// ============================================================
+// 9. Inspection
+// ============================================================
+
+model Inspection {
+  id               String   @id @default(cuid())
+  referenceNumber  String   @unique
+  vehicleId        String
+  vehicle          Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  checkPostId      String
+  checkPost        CheckPost @relation(fields: [checkPostId], references: [id], onDelete: Restrict)
+  officerId        String
+  officer          User     @relation("InspectionOfficer", fields: [officerId], references: [id], onDelete: Restrict)
+  driverId         String?
+  driver           Driver?  @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  passengerCount   Int      @default(0)
+  passengerDetails String?
+  purposeOfTravel  String?
+  destinationPlace String?
+  isGoodsVehicle   Boolean  @default(false)
+  goodsDescription String?
+  goodsQuantity    String?
+  inspectionDate   DateTime
+  inspectionTime   String
+  remarks          String?
+  inspectionStatus String   @default("OPEN") // OPEN | IN_PROGRESS | COMPLETED | FLAGGED | ESCALATED
+  violationStatus  String   @default("NONE") // NONE | POTENTIAL | CONFIRMED | CLEARED
+  isSimulated      Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  passengers            Passenger[]
+  documentVerifications DocumentVerification[]
+  cashInspections       CashInspection[]
+  goodsInspections      GoodsInspection[]
+  evidence              Evidence[]
+  violations            Violation[]
+  incidents             Incident[]
+
+  @@index([vehicleId])
+  @@index([checkPostId])
+  @@index([officerId])
+  @@index([driverId])
+  @@index([inspectionDate])
+  @@index([inspectionStatus])
+  @@index([violationStatus])
+  @@index([checkPostId, inspectionDate])
+}
+
+// ============================================================
+// 10. DocumentVerification
+// ============================================================
+
+model DocumentVerification {
+  id                       String     @id @default(cuid())
+  inspectionId             String
+  inspection               Inspection @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  category                 String     // VEHICLE_RC | DRIVING_LICENCE | VEHICLE_INSURANCE | PUC_CERTIFICATE | OTHER
+  documentNumberRef        String?
+  issuerName               String?
+  expiryDate               DateTime?
+  status                   String     @default("PENDING") // PENDING | VERIFIED | REJECTED | EXPIRED
+  verificationRemarks      String?
+  externalVerificationNote String     @default("Uploaded document is not automatically authenticated. Status reflects authorized officer review only; external verification must be integrated separately.")
+  submittedById            String
+  submittedBy              User       @relation("DocumentSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  verifiedById             String?
+  verifiedBy               User?      @relation("DocumentVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+  verifiedAt               DateTime?
+  originalFilename         String?
+  storedFilename           String?    @unique
+  mimeType                 String?
+  fileSize                 Int?
+  sha256Hash               String?
+  createdAt                DateTime   @default(now())
+  updatedAt                DateTime   @updatedAt
+
+  @@index([inspectionId])
+  @@index([category])
+  @@index([status])
+  @@index([submittedById])
+  @@index([verifiedById])
+}
+
+// ============================================================
+// 11. CashInspection & 12. GoodsInspection
+// ============================================================
+
+model CashInspection {
+  id                String     @id @default(cuid())
+  referenceNumber   String     @unique
+  inspectionId      String
+  inspection        Inspection @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  officerId         String
+  officer           User       @relation(fields: [officerId], references: [id], onDelete: Restrict)
+  declaredAmount    Float
+  inspectedAmount   Float
+  discrepancyAmount Float
+  hasDiscrepancy    Boolean    @default(false)
+  currency          String     @default("INR")
+  inspectedAt       DateTime
+  remarks           String?
+  reviewStatus      String     @default("RECORDED") // RECORDED | FLAGGED_FOR_REVIEW | REVIEWED | ESCALATED
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  @@index([inspectionId])
+  @@index([officerId])
+  @@index([hasDiscrepancy])
+  @@index([reviewStatus])
+  @@index([inspectedAt])
+}
+
+model GoodsInspection {
+  id               String     @id @default(cuid())
+  referenceNumber  String     @unique
+  inspectionId     String
+  inspection       Inspection @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  vehicleId        String
+  vehicle          Vehicle    @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  officerId        String
+  officer          User       @relation(fields: [officerId], references: [id], onDelete: Restrict)
+  goodsDescription String
+  quantity         Float
+  unit             String     @default("UNITS")
+  estimatedValue   Float
+  hasDiscrepancy   Boolean    @default(false)
+  remarks          String?
+  reviewStatus     String     @default("RECORDED") // RECORDED | FLAGGED_FOR_REVIEW | REVIEWED | ESCALATED
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  @@index([inspectionId])
+  @@index([vehicleId])
+  @@index([officerId])
+  @@index([hasDiscrepancy])
+  @@index([reviewStatus])
+}
+
+// ============================================================
+// 13. Evidence
+// ============================================================
+
+model Evidence {
+  id                        String      @id @default(cuid())
+  referenceNumber           String      @unique
+  originalFilename          String
+  storedFilename            String      @unique
+  fileType                  String      // image/jpeg | image/png | image/webp
+  fileSize                  Int
+  sha256Hash                String
+  inspectionId              String?
+  inspection                Inspection? @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  violationId               String?
+  violation                 Violation?  @relation(fields: [violationId], references: [id], onDelete: SetNull)
+  incidentId                String?
+  incident                  Incident?   @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  checkPostId               String
+  checkPost                 CheckPost   @relation(fields: [checkPostId], references: [id], onDelete: Restrict)
+  submittedLatitude         Float?
+  submittedLongitude        Float?
+  metadataTrustLabel        String      @default("CLIENT_SUBMITTED_UNVERIFIED")
+  uploadedById              String
+  uploadedBy                User        @relation("EvidenceUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
+  submittedCaptureTimestamp DateTime?
+  uploadTimestamp           DateTime    @default(now())
+  description               String?
+  isDeleted                 Boolean     @default(false)
+  deletedAt                 DateTime?
+  deletedById               String?
+  deletedBy                 User?       @relation("EvidenceDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  deletionReason            String?
+  createdAt                 DateTime    @default(now())
+  updatedAt                 DateTime    @updatedAt
+
+  @@index([checkPostId])
+  @@index([inspectionId])
+  @@index([violationId])
+  @@index([incidentId])
+  @@index([uploadedById])
+  @@index([isDeleted])
+}
+
+// ============================================================
+// 14. Violation & 15. Incident
+// ============================================================
+
+model Violation {
+  id                  String     @id @default(cuid())
+  referenceNumber     String     @unique
+  category            String     // UNDECLARED_CASH | PROHIBITED_GOODS | DOCUMENT_FAILURE | MCC_SUSPECTED_VIOLATION | UNAUTHORIZED_VEHICLE | OTHER
+  description         String
+  vehicleRegistration String
+  inspectionId        String
+  inspection          Inspection @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  checkPostId         String
+  checkPost           CheckPost  @relation(fields: [checkPostId], references: [id], onDelete: Restrict)
+  reportingOfficerId  String
+  reportingOfficer    User       @relation("ViolationReportedBy", fields: [reportingOfficerId], references: [id], onDelete: Restrict)
+  occurredAt          DateTime
+  severity            String     @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status              String     @default("OPEN") // OPEN | UNDER_REVIEW | CONFIRMED | DISMISSED | RESOLVED
+  resolutionRemarks   String?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  evidence Evidence[]
+
+  @@index([inspectionId])
+  @@index([checkPostId])
+  @@index([reportingOfficerId])
+  @@index([vehicleRegistration])
+  @@index([severity])
+  @@index([status])
+  @@index([occurredAt])
+}
+
+model Incident {
+  id                String      @id @default(cuid())
+  referenceNumber   String      @unique
+  title             String
+  description       String
+  severity          String      @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status            String      @default("REPORTED") // REPORTED | UNDER_REVIEW | RESOLVED | CLOSED
+  checkPostId       String
+  checkPost         CheckPost   @relation(fields: [checkPostId], references: [id], onDelete: Restrict)
+  inspectionId      String?
+  inspection        Inspection? @relation(fields: [inspectionId], references: [id], onDelete: SetNull)
+  reportedById      String
+  reportedBy        User        @relation("IncidentReportedBy", fields: [reportedById], references: [id], onDelete: Restrict)
+  assignedToId      String?
+  assignedTo        User?       @relation("IncidentAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  occurredAt        DateTime
+  resolvedAt        DateTime?
+  resolutionRemarks String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  evidence Evidence[]
+
+  @@index([checkPostId])
+  @@index([inspectionId])
+  @@index([reportedById])
+  @@index([assignedToId])
+  @@index([severity])
+  @@index([status])
+  @@index([occurredAt])
+}
+
+// ============================================================
+// 16. Notification
+// ============================================================
+
+model Notification {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category        String    // INCIDENT_ALERT | VIOLATION_ALERT | DOCUMENT_PENDING | INSPECTION_UPDATE | SYSTEM_ALERT
+  title           String
+  message         String
+  entityType      String?
+  entityRef       String?
+  isRead          Boolean   @default(false)
+  readAt          DateTime?
+  deliveryChannel String    @default("IN_APP_DB")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([userId, isRead])
+  @@index([category])
+  @@index([createdAt])
+}
+
+// ============================================================
+// 17. AuditLog (Append-only through normal application APIs)
+// ============================================================
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  userId        String?
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action        String
+  entityType    String
+  entityRef     String?
+  changesJson   String?
+  correlationId String?
+  ipAddress     String?
+  userAgent     String?
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+  @@index([entityType, entityRef])
+  @@index([action])
+  @@index([correlationId])
+  @@index([createdAt])
+}

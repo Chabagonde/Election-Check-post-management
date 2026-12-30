@@ -1,0 +1,14 @@
+node_modules
+frontend/node_modules
+frontend/src
+frontend/public
+backend/node_modules
+backend/tests
+backend/src/uploads
+backend/.env
+backend/prisma/dev.db-wal
+backend/prisma/dev.db-shm
+frontend/.env
+.env
+*.log
+.git

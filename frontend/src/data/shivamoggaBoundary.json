@@ -1,0 +1,37 @@
+{
+  "type": "FeatureCollection",
+  "name": "ShivamoggaDistrictBoundaryPlaceholder",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Shivamogga District",
+        "state": "Karnataka",
+        "source": "Illustrative placeholder boundary — replace with official GeoJSON polygon when available"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [74.74, 14.34],
+            [74.92, 14.48],
+            [75.18, 14.52],
+            [75.44, 14.46],
+            [75.66, 14.38],
+            [75.79, 14.24],
+            [75.86, 14.04],
+            [75.88, 13.86],
+            [75.76, 13.68],
+            [75.56, 13.56],
+            [75.32, 13.52],
+            [75.10, 13.56],
+            [74.92, 13.70],
+            [74.78, 13.88],
+            [74.72, 14.12],
+            [74.74, 14.34]
+          ]
+        ]
+      }
+    }
+  ]
+}

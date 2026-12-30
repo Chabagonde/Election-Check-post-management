@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Database
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-wal
+prisma/*.db-shm
+*.sqlite
+*.sqlite3
+
+# Uploaded files (keep directory structure with .gitkeep)
+src/uploads/evidence/*
+!src/uploads/evidence/.gitkeep
+src/uploads/documents/*
+!src/uploads/documents/.gitkeep
+
+# Logs & temp
+logs/
+*.log
+npm-debug.log*
+coverage/
+.DS_Store
+Thumbs.db
